@@ -1,4 +1,9 @@
-import makeWASocket, { DisconnectReason, useMultiFileAuthState, WASocket } from "@whiskeysockets/baileys";
+import makeWASocket, {
+    DisconnectReason,
+    fetchLatestWaWebVersion,
+    useMultiFileAuthState,
+    WASocket,
+} from "@whiskeysockets/baileys";
 import { Boom } from "@hapi/boom";
 import pino from "pino";
 import path from "path";
@@ -23,9 +28,12 @@ export class WhatsAppBot {
         await CommandRegistry.loadCommands();
 
         const { state, saveCreds } = await useMultiFileAuthState(this.authDir);
+        const { version, isLatest } = await fetchLatestWaWebVersion();
+        console.log(`[WA] Using WA Web version ${version.join(".")} (latest: ${isLatest})`);
 
         const sock = makeWASocket({
             auth: state,
+            version,
             logger: pino({ level: "silent" }) as any,
         });
 
@@ -54,9 +62,11 @@ export class WhatsAppBot {
                 this.connected = false;
                 OutboundQueue.setSocket(null);
 
-                const shouldReconnect =
-                    (lastDisconnect?.error as Boom)?.output?.statusCode !== DisconnectReason.loggedOut;
-                console.log(`[WA] Connection closed. Reconnecting: ${shouldReconnect}`);
+                const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode;
+                const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+                console.log(
+                    `[WA] Connection closed (status: ${statusCode ?? "unknown"}). Reconnecting: ${shouldReconnect}`
+                );
                 if (shouldReconnect) {
                     setTimeout(() => this.start(), 3000);
                 }
